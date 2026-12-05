@@ -48,9 +48,9 @@ mock://  ───┘    (mock://ID)        │  └─ image/jpeg ─► run_jp
                                     └──── PWG/CUPS raster ─► run_cups_raster_job
 ```
 
-- **Discovery** unifies a printer's USB (hidraw) and Bluetooth (RFCOMM)
-  interfaces into a single `supvan://<id>` device; `SUPVAN_MOCK=1` substitutes a
-  synthetic `mock://` device.
+- **Discovery** unifies a printer's USB (hidraw on Linux, IOKit on macOS) and
+  Bluetooth (RFCOMM) interfaces into a single `supvan://<id>` device;
+  `SUPVAN_MOCK=1` substitutes a synthetic `mock://` device.
 - The **IPP server** (from `ipp-printer-app`) receives jobs; the `print_job`
   callback branches on `document-format` → `run_jpeg_job` (JPEG: decode →
   contain-fit onto the loaded label → dither) or `run_cups_raster_job`
@@ -104,13 +104,15 @@ make run                          # cargo run -p supvan-app (add SUPVAN_MOCK=1 f
 ## CLI tool
 
 `supvan-cli` talks to a printer directly (bypassing CUPS) for diagnostics. Pass
-a Bluetooth address or a `/dev/hidrawN` path:
+a Bluetooth address, a `/dev/hidrawN` path on Linux, or a
+`usb://<vid>:<pid>[/<serial>]` locator on macOS:
 
 ```sh
-supvan-cli discover                          # scan for Supvan Bluetooth devices
+supvan-cli discover                          # scan USB, Bluetooth and BLE
 supvan-cli probe AA:BB:CC:DD:EE:FF           # device/status/material/version
 supvan-cli material /dev/hidraw7             # loaded label + RFID + remaining
 supvan-cli test-print /dev/hidraw7 --density 4
+supvan-cli probe usb://1820:2073             # macOS USB HID
 ```
 
 ## Testing

@@ -8,7 +8,8 @@ use supvan_proto::status::DEFAULT_LABEL_GAP_MM;
 /// Which printer to talk to.
 #[derive(clap::Args)]
 pub struct Target {
-    /// Bluetooth address, `ble://<address>`, or /dev/hidrawN path
+    /// Bluetooth address, `ble://<address>`, `/dev/hidrawN` (Linux), or
+    /// `usb://<vid>:<pid>[/<serial>]` (macOS USB HID)
     pub target: String,
 }
 

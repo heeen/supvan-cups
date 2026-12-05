@@ -1,6 +1,7 @@
 //! `supvan-cli` — a diagnostic tool for talking to a Supvan printer directly,
 //! bypassing the IPP/CUPS stack. Connect over Bluetooth (an address) or USB HID
-//! (a `/dev/hidrawN` path) and run a subcommand: `probe` (device/status/material/
+//! (a `/dev/hidrawN` path on Linux, a `usb://<vid>:<pid>[/<serial>]` locator on
+//! macOS) and run a subcommand: `probe` (device/status/material/
 //! version), `material` (loaded label + RFID + remaining count), `test-print`
 //! (a built-in pattern), `feed` (advance one label), `provision` (inject a
 //! synthetic material record for stock the printer can't read a tag from),
@@ -194,7 +195,7 @@ impl Command {
 }
 
 async fn connect(target: &str) -> Result<Printer, Box<dyn Error>> {
-    if target.starts_with("/dev/hidraw") {
+    if target.starts_with("/dev/hidraw") || target.starts_with("usb://") {
         eprintln!("Opening USB HID {target}...");
     } else if target.starts_with("ble:") {
         eprintln!("Connecting to {target} (BLE GATT)...");
