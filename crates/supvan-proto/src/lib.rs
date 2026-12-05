@@ -19,6 +19,7 @@ pub mod compress;
 pub mod data;
 pub mod dither;
 pub mod error;
+#[cfg(target_os = "linux")]
 mod hidraw;
 pub mod page;
 pub mod printer;
@@ -29,4 +30,11 @@ mod spp_pipe;
 pub mod status;
 pub mod transport;
 pub mod twocolor;
+#[cfg(target_os = "macos")]
+#[path = "hidraw_macos.rs"]
+pub mod usb_hid;
+mod usb_target;
 mod usb_transport;
+
+#[cfg(target_os = "macos")]
+pub(crate) use self::usb_hid as hidraw;

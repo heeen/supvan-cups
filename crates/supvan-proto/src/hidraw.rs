@@ -3,13 +3,11 @@
 //! Opens `/dev/hidrawN` and provides 64-byte HID report read/write.
 
 use crate::error::{Error, Result};
+use crate::usb_transport::HID_REPORT_SIZE;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::time::Duration;
-
-/// HID report size for the Supvan T50 Pro USB interface.
-pub(crate) const HID_REPORT_SIZE: usize = 64;
 
 /// A raw HID device opened via `/dev/hidrawN`.
 pub(crate) struct HidrawDevice {

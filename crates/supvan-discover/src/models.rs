@@ -255,6 +255,21 @@ pub fn model_by_pid(pid: &str) -> Option<&'static UsbModel> {
         .find(|m| m.pid.eq_ignore_ascii_case(pid))
 }
 
+/// Supvan's USB vendor ID.
+pub const SUPVAN_USB_VID: u16 = 0x1820;
+
+/// Find a USB model by the numeric VID/PID a USB stack reports.
+///
+/// The table is keyed by PID alone because every listed device is Supvan's, so
+/// the VID is checked here: another vendor reusing one of our PIDs must not
+/// resolve to a printer.
+pub fn model_by_usb_ids(vid: u16, pid: u16) -> Option<&'static UsbModel> {
+    if vid != SUPVAN_USB_VID {
+        return None;
+    }
+    model_by_pid(&format!("{pid:04x}"))
+}
+
 /// Longest matching advertised-name prefix, if any.
 fn match_bt_prefix(name: &str) -> Option<&'static BtPrefix> {
     let lower = name.to_lowercase();
@@ -420,6 +435,26 @@ mod tests {
             "A4:93:40:11:22:33",
             "Some Headphones"
         ));
+    }
+
+    #[test]
+    fn numeric_usb_ids_resolve_the_model_table() {
+        init();
+        let model = model_by_usb_ids(0x1820, 0x2073);
+        assert_eq!(model.map(|m| m.name.as_str()), Some("T50M Pro"));
+    }
+
+    #[test]
+    fn a_foreign_vendor_never_resolves_a_model() {
+        init();
+        // Right PID, wrong vendor: the PID table alone would say T50M Pro.
+        assert!(model_by_usb_ids(0x1d6b, 0x2073).is_none());
+    }
+
+    #[test]
+    fn an_unknown_pid_resolves_no_model() {
+        init();
+        assert!(model_by_usb_ids(0x1820, 0xffff).is_none());
     }
 
     #[test]

@@ -55,7 +55,8 @@ impl Printer {
         Self { transport }
     }
 
-    /// Open a USB HID printer at the given `/dev/hidrawN` path.
+    /// Open a USB HID printer at a `/dev/hidrawN` path (Linux) or a
+    /// `usb://<vid>:<pid>[/<serial>]` locator (macOS).
     pub fn open_usb(path: &str) -> Result<Self> {
         let dev = crate::hidraw::HidrawDevice::open(path)?;
         Ok(Self::new(Box::new(
@@ -80,9 +81,26 @@ impl Printer {
 
     /// Open a printer from a target string:
     /// - `/dev/hidrawN` — USB HID
+    /// - `usb://<vid>:<pid>[/<serial>]` — USB HID by device ID
     /// - `ble://AA:BB:CC:DD:EE:FF` — BLE GATT (needs the `ble` feature)
     /// - anything else — a Classic Bluetooth RFCOMM address
     pub async fn open_target(target: &str) -> Result<Self> {
+        match crate::usb_target::parse(target) {
+            #[cfg(target_os = "macos")]
+            Some(_) => return Self::open_usb(target),
+            #[cfg(not(target_os = "macos"))]
+            Some(usb) => {
+                return Err(Error::InvalidParam(format!(
+                    "{usb} is a macOS target; use /dev/hidrawN on Linux"
+                )));
+            }
+            None if crate::usb_target::looks_like(target) => {
+                return Err(Error::InvalidParam(format!(
+                    "malformed USB target {target}; expected usb://<vid>:<pid>[/<serial>]"
+                )));
+            }
+            None => {}
+        }
         if target.starts_with("/dev/hidraw") {
             return Self::open_usb(target);
         }
@@ -439,5 +457,28 @@ mod tests {
         // A bare address stays a Classic Bluetooth target.
         assert_eq!(ble_target("A4:93:40:AF:B0:B5"), None);
         assert_eq!(ble_target("/dev/hidraw0"), None);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[tokio::test]
+    async fn usb_locators_are_rejected_off_macos() {
+        match Printer::open_target("usb://1820:2073").await {
+            Err(Error::InvalidParam(message)) => {
+                assert!(message.contains("usb://1820:2073"), "{message}");
+            }
+            Err(other) => panic!("unexpected error: {other:?}"),
+            Ok(_) => panic!("expected an error"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_malformed_usb_locator_does_not_become_a_bluetooth_address() {
+        match Printer::open_target("usb://1820").await {
+            Err(Error::InvalidParam(message)) => {
+                assert!(message.contains("malformed USB target"), "{message}");
+            }
+            Err(other) => panic!("unexpected error: {other:?}"),
+            Ok(_) => panic!("expected an error"),
+        }
     }
 }
