@@ -36,6 +36,25 @@ static BT_CONNS: ConnCache = LazyLock::new(Default::default);
 #[cfg(feature = "ble")]
 static BLE_CONNS: ConnCache = LazyLock::new(Default::default);
 
+/// The last open failure logged per address. A printer that stays off fails
+/// the same way on every status poll; log that once, and again only when the
+/// failure changes.
+static LAST_FAILURE: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+
+fn open_failed(addr: &str, msg: String) {
+    let mut last = LAST_FAILURE.lock().unwrap();
+    if last.get(addr) == Some(&msg) {
+        log::debug!("device: {msg}");
+    } else {
+        log::warn!("device: {msg}");
+        last.insert(addr.to_string(), msg);
+    }
+}
+
+fn opened(addr: &str) {
+    LAST_FAILURE.lock().unwrap().remove(addr);
+}
+
 /// Reuse the cached connection to `addr` if it still answers, else `dial` a
 /// new one and cache it.
 async fn cached_or_dial(
@@ -52,8 +71,9 @@ async fn cached_or_dial(
         log::info!("device: cached link to {addr} is dead, reconnecting");
         cache.lock().unwrap().remove(addr);
     }
-    log::info!("device: dialing {addr}");
+    log::debug!("device: dialing {addr}");
     let printer = Arc::new(tokio::sync::Mutex::new(dial().await?));
+    opened(addr);
     cache
         .lock()
         .unwrap()
@@ -74,11 +94,11 @@ async fn open_bt(addr: &str) -> Option<KsDevice> {
                 Some(p)
             }
             Ok(Err(e)) => {
-                log::error!("device: RFCOMM connect to {addr} failed: {e}");
+                open_failed(addr, format!("RFCOMM connect to {addr} failed: {e}"));
                 None
             }
             Err(e) => {
-                log::error!("device: RFCOMM connect task for {addr} failed: {e}");
+                open_failed(addr, format!("RFCOMM connect task for {addr} failed: {e}"));
                 None
             }
         }
@@ -93,7 +113,7 @@ async fn open_ble(addr: &str) -> Option<KsDevice> {
     let printer = cached_or_dial(&BLE_CONNS, addr, async || {
         Printer::open_ble(addr)
             .await
-            .inspect_err(|e| log::error!("device: GATT connect to {addr} failed: {e}"))
+            .inspect_err(|e| open_failed(addr, format!("GATT connect to {addr} failed: {e}")))
             .ok()
     })
     .await?;
@@ -108,10 +128,11 @@ async fn open_ble(addr: &str) -> Option<KsDevice> {
 
 /// A USB printer at a hidraw path. Not cached: reopening USB is silent.
 fn open_usb(path: &str) -> Option<KsDevice> {
-    log::info!("device: opening {path}");
+    log::debug!("device: opening {path}");
     let printer = Printer::open_usb(path)
-        .inspect_err(|e| log::error!("device: hidraw open of {path} failed: {e}"))
+        .inspect_err(|e| open_failed(path, format!("hidraw open of {path} failed: {e}")))
         .ok()?;
+    opened(path);
     Some(KsDevice::real(Arc::new(tokio::sync::Mutex::new(printer))))
 }
 
@@ -175,17 +196,17 @@ async fn open_supvan(slug: &str) -> Option<KsDevice> {
         if let Some(dev) = open_usb(path) {
             return Some(dev);
         }
-        log::warn!("open_supvan: USB open failed for {slug} ({path}), falling back to BT");
+        log::debug!("open_supvan: USB open failed for {slug} ({path}), falling back to BT");
     }
     if let Some(addr) = entry.bt_address.as_deref() {
         if let Some(dev) = open_bt(addr).await {
             return Some(dev);
         }
-        log::warn!("open_supvan: BT open failed for {slug} ({addr}), trying BLE");
+        log::debug!("open_supvan: BT open failed for {slug} ({addr}), trying BLE");
     }
     if let Some(addr) = entry.ble_address.as_deref() {
         return open_ble(addr).await;
     }
-    log::warn!("open_supvan: no transports for {slug}");
+    log::debug!("open_supvan: no transport reachable for {slug}");
     None
 }
