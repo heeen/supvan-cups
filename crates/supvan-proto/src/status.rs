@@ -61,7 +61,10 @@ impl PrinterStatus {
             (self.label_rw_error, "label read/write error"),
             (self.label_end, "label roll end"),
             (self.label_mode_error, "label mode mismatch"),
-            (self.ribbon_rw_error, "ribbon read/write error"),
+            (
+                self.ribbon_rw_error,
+                "label not aligned or seated (reseat the roll and align it to a label start)",
+            ),
             (self.ribbon_end, "ribbon end"),
             (self.cover_open, "cover open"),
             (self.head_temp_high, "printhead temperature too high"),

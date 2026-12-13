@@ -609,6 +609,10 @@ offsets 1..7).
 | `label_not_installed`| FSTA high (b17 / r4) | 0x01 | b3        |
 | `print_count` (u16)  | b18..19  | full byte LE | resp[5..7] |
 
+On the T50, which has no ribbon, `ribbon_rw_error` (0x10) means the label roll
+is not seated or not aligned to a label start, typically after a roll change.
+The printer refuses to print until the roll is reseated and aligned.
+
 Mnemonic: **M**aster state for jam/empty/buffer, **F**lag state for
 cover/operator/job state.
 
