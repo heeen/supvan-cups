@@ -190,7 +190,19 @@ pub fn register_supvan(
 
 /// Open `supvan://<slug>`: USB when present, else Bluetooth, else BLE.
 async fn open_supvan(slug: &str) -> Option<KsDevice> {
-    let entry = SUPVAN_MAP.lock().unwrap().get(slug).cloned()?;
+    let cached = SUPVAN_MAP.lock().unwrap().get(slug).cloned();
+    let entry = match cached {
+        Some(entry) => entry,
+        None => {
+            // Printers restored from the state file are only mapped by a
+            // discovery pass; the one at startup may have run before the
+            // BlueZ adapter came up. Rediscover until this one shows up.
+            log::debug!("open_supvan: {slug} not discovered yet, rescanning");
+            use ipp_printer_app::DeviceBackend;
+            crate::ipp_server::SupvanDeviceBackend.list().await;
+            SUPVAN_MAP.lock().unwrap().get(slug).cloned()?
+        }
+    };
 
     if let Some(path) = entry.hidraw_path.as_deref() {
         if let Some(dev) = open_usb(path) {
