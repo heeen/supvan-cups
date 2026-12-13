@@ -26,3 +26,4 @@ memory/
 
 # Local dev override pointing at a sibling ipp-printer-app checkout
 /.cargo/
+.claude/settings.local.json
