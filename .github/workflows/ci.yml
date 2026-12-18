@@ -35,6 +35,29 @@ jobs:
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
+  macos:
+    name: cargo test (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build deps
+        run: brew install dbus
+
+      - name: Cache cargo + target
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+
+      # The IOKit USB backend and the macOS scanner are cfg'd out of the Linux
+      # job, so without this they are never compiled.
+      - run: cargo test -p supvan-proto -p supvan-discover
+      - run: cargo clippy -p supvan-proto -p supvan-discover --all-targets -- -D warnings
+
   cups-integration:
     name: Docker CUPS round-trip
     runs-on: ubuntu-latest

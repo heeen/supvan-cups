@@ -27,7 +27,7 @@ Sources of ground truth:
 
 |                       | BT (RFCOMM, SPP)                                | USB HID                                              |
 |-----------------------|-------------------------------------------------|------------------------------------------------------|
-| Underlying channel    | Bluetooth Classic SPP, RFCOMM channel auto-detected via `RfcommSocket::connect_default` | Hidraw (`/dev/hidrawN`) on a Supvan VID `0x1820` device |
+| Underlying channel    | Bluetooth Classic SPP, RFCOMM channel auto-detected via `RfcommSocket::connect_default` | Hidraw (`/dev/hidrawN`) on Linux, IOKit/`IOHIDDevice` on macOS, on a Supvan VID `0x1820` device |
 | Framing magic         | `7E 5A` header                                  | `C0 40` header                                       |
 | Command size sent     | 16 bytes (always)                               | 8 bytes (most cmds), 10 bytes for two-param cmds      |
 | Param byte order      | Little-endian at frame[12..14]                  | Big-endian at frame[2..4] (NB the swap)              |
@@ -575,7 +575,7 @@ liblzma's raw `LZMA_FILTER_LZMA1EXT` encoder, which omits the marker, and
 writes the header itself. Dictionary size in the header is irrelevant to the
 firmware (Electron's mode-9 streams declare 32 MiB).
 
-### USB HID: hidraw needs an explicit report ID
+### USB HID: the report ID byte
 
 The device uses no numbered reports, yet a hidraw write must still start with
 the report-ID byte: `usbhid_output_report` strips a leading `0x00` as the ID
@@ -585,6 +585,11 @@ random. `HidrawDevice::write_report` always prefixes `0x00` and writes 65
 bytes. Stale input reports are drained before every command so a late reply
 can never be read as the answer to the next one (Android's `clear()` does the
 same over SPP).
+
+macOS has no hidraw node; its backend goes through IOKit, and
+`IOHIDDeviceSetReport` takes the report ID as an argument rather than a leading
+byte. So only Linux prefixes `0x00`: both backends take the caller's unpadded
+payload and zero-fill it to 64 bytes.
 
 ## PrinterStatus bit layout
 

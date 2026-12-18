@@ -4,10 +4,14 @@
 //! 64-byte HID reports for data transfer, and 8-byte responses.
 
 use crate::error::Result;
-use crate::hidraw::{HID_REPORT_SIZE, HidrawDevice};
+use crate::hidraw::HidrawDevice;
 use crate::status::{MaterialInfo, PrinterStatus};
 use crate::transport::{Flow, Transport};
+use std::sync::Mutex;
 use std::time::Duration;
+
+/// HID report size for the Supvan T50 Pro USB interface.
+pub(crate) const HID_REPORT_SIZE: usize = 64;
 
 /// USB HID command magic bytes.
 const USB_MAGIC1: u8 = 0xC0;
@@ -23,15 +27,22 @@ const USB_DEVICE_SN_OFFSET: usize = 40;
 /// USB HID transport over a hidraw device.
 pub(crate) struct UsbHidTransport {
     dev: HidrawDevice,
+    /// One exchange at a time: draining, writing and reading must not
+    /// interleave, or one reply is read as the answer to another command.
+    exchange: Mutex<()>,
 }
 
 impl UsbHidTransport {
     pub(crate) fn new(dev: HidrawDevice) -> Self {
-        Self { dev }
+        Self {
+            dev,
+            exchange: Mutex::new(()),
+        }
     }
 
     /// Send a HID report and read the response.
     fn send_and_recv(&self, data: &[u8]) -> Result<Option<Vec<u8>>> {
+        let _exchange = self.exchange.lock().unwrap_or_else(|e| e.into_inner());
         log::debug!("USB TX: {:02x?}", &data[..data.len().min(16)]);
         self.dev.drain()?;
         self.dev.write_report(data)?;
@@ -77,6 +88,7 @@ impl Transport for UsbHidTransport {
 
     async fn send_bulk_data(&self, data: &[u8]) -> Result<Option<Vec<u8>>> {
         tokio::task::block_in_place(|| {
+            let _exchange = self.exchange.lock().unwrap_or_else(|e| e.into_inner());
             // Raw bytes in 64-byte reports, no per-report header (Electron
             // `BulkWriteType`). The device answers once, after the byte count
             // announced in NEXT_ZIPPEDBULK has arrived.
